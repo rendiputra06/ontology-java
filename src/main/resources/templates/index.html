@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quran Ontology Search Engine</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .search-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+        }
+        .verse-card {
+            background: rgba(255, 255, 255, 0.9);
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .verse-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+        }
+        .arabic-text {
+            font-size: 1.4rem;
+            line-height: 2;
+            text-align: right;
+            direction: rtl;
+            font-family: 'Amiri', 'Times New Roman', serif;
+            color: #2c3e50;
+        }
+        .english-text {
+            font-size: 1.1rem;
+            line-height: 1.6;
+            color: #34495e;
+        }
+        .verse-reference {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border-radius: 20px;
+            padding: 5px 15px;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+        .search-btn {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            border: none;
+            border-radius: 25px;
+            padding: 12px 30px;
+            color: white;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+        .search-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+            color: white;
+        }
+        .match-type {
+            font-size: 0.8rem;
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+        .match-exact { background-color: #28a745; color: white; }
+        .match-semantic { background-color: #17a2b8; color: white; }
+        .match-topic { background-color: #ffc107; color: #212529; }
+        .match-location { background-color: #fd7e14; color: white; }
+        .match-person { background-color: #6f42c1; color: white; }
+        .loading {
+            display: none;
+        }
+        .expanded-terms {
+            background-color: #e9ecef;
+            border-radius: 10px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-10">
+                <div class="search-container p-5">
+                    <div class="text-center mb-5">
+                        <h1 class="display-4 fw-bold text-primary mb-3">
+                            <i class="fas fa-book-open me-3"></i>
+                            Quran Ontology Search
+                        </h1>
+                        <p class="lead text-muted">
+                            Intelligent semantic search using ontology-based query expansion
+                        </p>
+                    </div>
+
+                    <!-- Search Form -->
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <div class="input-group input-group-lg">
+                                <input type="text" id="searchQuery" class="form-control" 
+                                       placeholder="Search for verses, topics, locations, or persons..." 
+                                       style="border-radius: 25px 0 0 25px;">
+                                <button class="search-btn" type="button" onclick="performSearch()">
+                                    <i class="fas fa-search me-2"></i>Search
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Search Options -->
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="semanticSearch" checked>
+                                <label class="form-check-label" for="semanticSearch">
+                                    <strong>Semantic Search</strong> (uses ontology expansion)
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="maxResults" class="form-label">Max Results:</label>
+                            <select id="maxResults" class="form-select">
+                                <option value="10">10</option>
+                                <option value="20" selected>20</option>
+                                <option value="50">50</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Loading Indicator -->
+                    <div class="loading text-center">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2">Searching verses...</p>
+                    </div>
+
+                    <!-- Search Results -->
+                    <div id="searchResults"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Search functionality
+        function performSearch() {
+            const query = document.getElementById('searchQuery').value.trim();
+            if (!query) {
+                alert('Please enter a search term');
+                return;
+            }
+
+            const isSemanticSearch = document.getElementById('semanticSearch').checked;
+            const maxResults = document.getElementById('maxResults').value;
+            
+            showLoading(true);
+            
+            const endpoint = isSemanticSearch ? '/api/search/semantic' : '/api/search/simple';
+            const url = `${endpoint}?query=${encodeURIComponent(query)}&maxResults=${maxResults}`;
+            
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    showLoading(false);
+                    displayResults(data);
+                })
+                .catch(error => {
+                    showLoading(false);
+                    console.error('Search error:', error);
+                    alert('Search failed. Please try again.');
+                });
+        }
+
+        function showLoading(show) {
+            const loading = document.querySelector('.loading');
+            const results = document.getElementById('searchResults');
+            
+            if (show) {
+                loading.style.display = 'block';
+                results.innerHTML = '';
+            } else {
+                loading.style.display = 'none';
+            }
+        }
+
+        function displayResults(searchResponse) {
+            const resultsContainer = document.getElementById('searchResults');
+            
+            if (!searchResponse.results || searchResponse.results.length === 0) {
+                resultsContainer.innerHTML = `
+                    <div class="alert alert-info text-center">
+                        <i class="fas fa-info-circle me-2"></i>
+                        No verses found for your search query.
+                    </div>
+                `;
+                return;
+            }
+
+            let html = `
+                <div class="mb-4">
+                    <h4 class="text-primary">
+                        <i class="fas fa-search-plus me-2"></i>
+                        Search Results (${searchResponse.totalResults} found in ${searchResponse.searchTimeMs}ms)
+                    </h4>
+                    <p class="text-muted">Original query: <strong>"${searchResponse.originalQuery}"</strong></p>
+            `;
+
+            if (searchResponse.expandedTerms && searchResponse.expandedTerms.size > 1) {
+                html += `
+                    <div class="expanded-terms">
+                        <small><strong>Expanded search terms:</strong> ${Array.from(searchResponse.expandedTerms).join(', ')}</small>
+                    </div>
+                `;
+            }
+
+            html += `</div>`;
+
+            searchResponse.results.forEach((result, index) => {
+                const verse = result.verse;
+                const matchTypeClass = `match-${result.matchType.toLowerCase()}`;
+                
+                html += `
+                    <div class="verse-card card mb-4">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <span class="verse-reference">
+                                    ${verse.chapterNameEnglish || 'Chapter ' + verse.chapterIndex} ${verse.chapterIndex}:${verse.verseIndex}
+                                </span>
+                                <div>
+                                    <span class="match-type ${matchTypeClass}">${result.matchType}</span>
+                                    <small class="text-muted ms-2">Score: ${(result.relevanceScore * 100).toFixed(0)}%</small>
+                                </div>
+                            </div>
+                            
+                            <div class="arabic-text mb-3">
+                                ${verse.arabicText}
+                            </div>
+                            
+                            <div class="english-text mb-3">
+                                ${verse.englishTranslation}
+                            </div>
+                            
+                            ${verse.topics && verse.topics.length > 0 ? `
+                                <div class="mb-2">
+                                    <small class="text-muted"><strong>Topics:</strong> ${Array.from(verse.topics).join(', ')}</small>
+                                </div>
+                            ` : ''}
+                            
+                            ${verse.persons && verse.persons.length > 0 ? `
+                                <div class="mb-2">
+                                    <small class="text-muted"><strong>Persons:</strong> ${Array.from(verse.persons).join(', ')}</small>
+                                </div>
+                            ` : ''}
+                            
+                            ${verse.locations && verse.locations.length > 0 ? `
+                                <div class="mb-2">
+                                    <small class="text-muted"><strong>Locations:</strong> ${Array.from(verse.locations).join(', ')}</small>
+                                </div>
+                            ` : ''}
+                            
+                            ${result.matchedTerms && result.matchedTerms.size > 0 ? `
+                                <div>
+                                    <small class="text-muted"><strong>Matched terms:</strong> ${Array.from(result.matchedTerms).join(', ')}</small>
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+
+            resultsContainer.innerHTML = html;
+        }
+
+        // Enable search on Enter key
+        document.getElementById('searchQuery').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                performSearch();
+            }
+        });
+
+        // Example searches
+        function searchExample(query) {
+            document.getElementById('searchQuery').value = query;
+            performSearch();
+        }
+    </script>
+</body>
+</html>

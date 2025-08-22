@@ -20,10 +20,10 @@ public class QuranSearchService {
     private OntologyService ontologyService;
     
     @Autowired
-    private TanzilQuranService tanzilService;
+    private LuceneSearchService luceneSearchService;
     
     /**
-     * Perform semantic search with ontology-based query expansion
+     * Perform semantic search with Lucene and ontology-based query expansion
      */
     public SearchResponse semanticSearch(String query, int maxResults) {
         long startTime = System.currentTimeMillis();
@@ -34,12 +34,11 @@ public class QuranSearchService {
         // Collect all search results with different match types
         Map<Long, SearchResult> allResults = new HashMap<>();
         
-        // 1. Direct text search (highest priority)
-        List<QuranVerse> directMatches = verseRepository.findByTextContaining(query);
-        for (QuranVerse verse : directMatches) {
-            SearchResult result = new SearchResult(verse, 1.0, 
-                Set.of(query.toLowerCase()), Set.of(), "EXACT");
-            allResults.put(verse.getId(), result);
+        // 1. Lucene-based text search (highest priority)
+        List<SearchResult> luceneResults = luceneSearchService.search(query, maxResults * 2);
+        for (SearchResult result : luceneResults) {
+            result.setRelevanceScore(result.getRelevanceScore() * 1.2); // Boost Lucene results
+            allResults.put(result.getVerse().getId(), result);
         }
         
         // 2. Expanded term searches (medium priority)
@@ -155,11 +154,10 @@ public class QuranSearchService {
         // Expand query using ontology
         Set<String> expandedTerms = ontologyService.expandQuery(query);
         
-        // If Tanzil data is requested and not available, load it
-        if (includeTanzilData && verseRepository.count() < 1000) {
-            // Load sample chapters from Tanzil asynchronously
-            tanzilService.loadChapterAsync(1); // Al-Fatihah
-            tanzilService.loadChapterAsync(2); // Al-Baqarah (first 50 verses)
+        // Use Lucene for enhanced search performance
+        if (includeTanzilData) {
+            // Rebuild Lucene index if needed
+            luceneSearchService.rebuildIndex();
         }
         
         // Perform enhanced search with larger dataset

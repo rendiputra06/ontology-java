@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ontology Explorer - Quran Ontology Search</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .ontology-card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+        }
+        .ontology-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 15px;
+            padding: 2rem;
+            text-align: center;
+        }
+        .concept-badge {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 20px;
+            padding: 0.5rem 1rem;
+            margin: 0.25rem;
+            display: inline-block;
+            transition: all 0.3s ease;
+        }
+        .concept-badge:hover {
+            background: #667eea;
+            color: white;
+            cursor: pointer;
+        }
+        .category-icon {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <!-- Include Header -->
+    <div th:replace="fragments/header :: header"></div>
+
+    <div class="container mt-4">
+        <!-- Page Header -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <h1 class="display-4 text-center mb-3">
+                    <i class="fas fa-project-diagram text-primary me-3"></i>
+                    Ontology Explorer
+                </h1>
+                <p class="lead text-center text-muted">
+                    Explore the semantic structure and relationships within the Quran ontology
+                </p>
+            </div>
+        </div>
+
+        <!-- Error Message -->
+        <div th:if="${error}" class="alert alert-danger" role="alert">
+            <i class="fas fa-exclamation-triangle me-2"></i>
+            <span th:text="${error}"></span>
+        </div>
+
+        <!-- Statistics Overview -->
+        <div class="row mb-5" th:if="${stats}">
+            <div class="col-md-2 mb-3">
+                <div class="stat-card">
+                    <div class="category-icon">
+                        <i class="fas fa-cubes"></i>
+                    </div>
+                    <h3 th:text="${stats.totalConcepts}">0</h3>
+                    <p class="mb-0">Total Concepts</p>
+                </div>
+            </div>
+            <div class="col-md-2 mb-3">
+                <div class="stat-card">
+                    <div class="category-icon">
+                        <i class="fas fa-tags"></i>
+                    </div>
+                    <h3 th:text="${stats.totalTopics}">0</h3>
+                    <p class="mb-0">Topics</p>
+                </div>
+            </div>
+            <div class="col-md-2 mb-3">
+                <div class="stat-card">
+                    <div class="category-icon">
+                        <i class="fas fa-map-marker-alt"></i>
+                    </div>
+                    <h3 th:text="${stats.totalLocations}">0</h3>
+                    <p class="mb-0">Locations</p>
+                </div>
+            </div>
+            <div class="col-md-2 mb-3">
+                <div class="stat-card">
+                    <div class="category-icon">
+                        <i class="fas fa-users"></i>
+                    </div>
+                    <h3 th:text="${stats.totalPersons}">0</h3>
+                    <p class="mb-0">Persons</p>
+                </div>
+            </div>
+            <div class="col-md-2 mb-3">
+                <div class="stat-card">
+                    <div class="category-icon">
+                        <i class="fas fa-link"></i>
+                    </div>
+                    <h3 th:text="${stats.totalRelations}">0</h3>
+                    <p class="mb-0">Relations</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="row">
+            <!-- Topics Section -->
+            <div class="col-md-4 mb-4">
+                <div class="ontology-card card h-100">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="card-title mb-0">
+                            <i class="fas fa-tags me-2"></i>Topics
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted">Thematic concepts found in the Quran</p>
+                        <div class="concept-container">
+                            <span th:each="topic : ${sampleTopics}" 
+                                  th:text="${topic}" 
+                                  class="concept-badge"
+                                  onclick="exploreConcept(this.textContent, 'topic')">
+                            </span>
+                        </div>
+                        <div class="mt-3">
+                            <a href="/ontology/api/data?type=topics" class="btn btn-outline-primary btn-sm">
+                                <i class="fas fa-eye me-1"></i>View All Topics
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Locations Section -->
+            <div class="col-md-4 mb-4">
+                <div class="ontology-card card h-100">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="card-title mb-0">
+                            <i class="fas fa-map-marker-alt me-2"></i>Locations
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted">Geographic places mentioned in the Quran</p>
+                        <div class="concept-container">
+                            <span th:each="location : ${sampleLocations}" 
+                                  th:text="${location}" 
+                                  class="concept-badge"
+                                  onclick="exploreConcept(this.textContent, 'location')">
+                            </span>
+                        </div>
+                        <div class="mt-3">
+                            <a href="/ontology/api/data?type=locations" class="btn btn-outline-success btn-sm">
+                                <i class="fas fa-eye me-1"></i>View All Locations
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Persons Section -->
+            <div class="col-md-4 mb-4">
+                <div class="ontology-card card h-100">
+                    <div class="card-header bg-warning text-white">
+                        <h5 class="card-title mb-0">
+                            <i class="fas fa-users me-2"></i>Persons
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted">People and figures mentioned in the Quran</p>
+                        <div class="concept-container">
+                            <span th:each="person : ${samplePersons}" 
+                                  th:text="${person}" 
+                                  class="concept-badge"
+                                  onclick="exploreConcept(this.textContent, 'person')">
+                            </span>
+                        </div>
+                        <div class="mt-3">
+                            <a href="/ontology/api/data?type=persons" class="btn btn-outline-warning btn-sm">
+                                <i class="fas fa-eye me-1"></i>View All Persons
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tools Section -->
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="ontology-card card">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="card-title mb-0">
+                            <i class="fas fa-tools me-2"></i>Ontology Tools
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4 mb-3">
+                                <div class="text-center">
+                                    <a href="/ontology/visualization" class="btn btn-primary btn-lg">
+                                        <i class="fas fa-chart-network d-block mb-2" style="font-size: 2rem;"></i>
+                                        Visualize Relationships
+                                    </a>
+                                    <p class="mt-2 text-muted">Interactive graph visualization of ontology concepts</p>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div class="text-center">
+                                    <a href="/ontology/statistics" class="btn btn-success btn-lg">
+                                        <i class="fas fa-chart-bar d-block mb-2" style="font-size: 2rem;"></i>
+                                        View Statistics
+                                    </a>
+                                    <p class="mt-2 text-muted">Detailed analytics and distribution charts</p>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div class="text-center">
+                                    <button class="btn btn-warning btn-lg" onclick="searchOntology()">
+                                        <i class="fas fa-search d-block mb-2" style="font-size: 2rem;"></i>
+                                        Search Ontology
+                                    </button>
+                                    <p class="mt-2 text-muted">Find specific concepts and their relationships</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Concept Explorer Modal -->
+    <div class="modal fade" id="conceptModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Concept Explorer</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="conceptContent">
+                        <div class="text-center">
+                            <div class="spinner-border" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function exploreConcept(concept, type) {
+            const modal = new bootstrap.Modal(document.getElementById('conceptModal'));
+            const contentDiv = document.getElementById('conceptContent');
+            
+            // Show loading
+            contentDiv.innerHTML = `
+                <div class="text-center">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2">Loading concept: ${concept}</p>
+                </div>
+            `;
+            
+            modal.show();
+            
+            // Fetch concept relations
+            fetch(`/ontology/api/relations?concept=${encodeURIComponent(concept)}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        displayConceptRelations(data);
+                    } else {
+                        contentDiv.innerHTML = `<div class="alert alert-danger">Error: ${data.error}</div>`;
+                    }
+                })
+                .catch(error => {
+                    contentDiv.innerHTML = `<div class="alert alert-danger">Error loading concept data</div>`;
+                });
+        }
+        
+        function displayConceptRelations(data) {
+            const contentDiv = document.getElementById('conceptContent');
+            
+            let html = `
+                <h4 class="text-center mb-4">
+                    <span class="badge bg-primary">${data.concept}</span>
+                </h4>
+                <div class="row">
+            `;
+            
+            if (data.relatedTopics && data.relatedTopics.length > 0) {
+                html += `
+                    <div class="col-md-4">
+                        <h6><i class="fas fa-tags me-2"></i>Related Topics</h6>
+                        <div class="mb-3">
+                `;
+                data.relatedTopics.forEach(topic => {
+                    html += `<span class="badge bg-light text-dark me-1 mb-1">${topic}</span>`;
+                });
+                html += `</div></div>`;
+            }
+            
+            if (data.relatedLocations && data.relatedLocations.length > 0) {
+                html += `
+                    <div class="col-md-4">
+                        <h6><i class="fas fa-map-marker-alt me-2"></i>Related Locations</h6>
+                        <div class="mb-3">
+                `;
+                data.relatedLocations.forEach(location => {
+                    html += `<span class="badge bg-light text-dark me-1 mb-1">${location}</span>`;
+                });
+                html += `</div></div>`;
+            }
+            
+            if (data.relatedPersons && data.relatedPersons.length > 0) {
+                html += `
+                    <div class="col-md-4">
+                        <h6><i class="fas fa-users me-2"></i>Related Persons</h6>
+                        <div class="mb-3">
+                `;
+                data.relatedPersons.forEach(person => {
+                    html += `<span class="badge bg-light text-dark me-1 mb-1">${person}</span>`;
+                });
+                html += `</div></div>`;
+            }
+            
+            html += `</div>`;
+            
+            if (data.relatedTopics.length === 0 && data.relatedLocations.length === 0 && data.relatedPersons.length === 0) {
+                html += `<div class="alert alert-info">No related concepts found for "${data.concept}"</div>`;
+            }
+            
+            contentDiv.innerHTML = html;
+        }
+        
+        function searchOntology() {
+            const query = prompt("Enter a concept to search for:");
+            if (query && query.trim()) {
+                window.location.href = `/search?q=${encodeURIComponent(query.trim())}`;
+            }
+        }
+    </script>
+</body>
+</html>

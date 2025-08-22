@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Search - Quran Ontology Search</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .search-container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            padding: 2rem;
+        }
+        .verse-card {
+            border-left: 4px solid #667eea;
+            transition: all 0.3s ease;
+            margin-bottom: 1.5rem;
+        }
+        .verse-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .arabic-text {
+            font-family: 'Amiri', serif;
+            font-size: 1.3rem;
+            direction: rtl;
+            text-align: right;
+            line-height: 2;
+        }
+        .ontology-visualization {
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            height: 300px;
+            background: #f8f9fa;
+            display: none;
+        }
+        .match-badge {
+            font-size: 0.75rem;
+            padding: 0.25rem 0.5rem;
+            border-radius: 12px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Include Header -->
+    <div th:replace="fragments/header :: header"></div>
+
+    <div class="container mt-4">
+        <!-- Page Header -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <h1 class="display-5 mb-3">
+                    <i class="fas fa-search text-primary me-3"></i>
+                    Advanced Search
+                </h1>
+                <p class="lead text-muted">
+                    Powerful semantic search with ontology-based query expansion and visualization
+                </p>
+            </div>
+        </div>
+
+        <!-- Search Form -->
+        <div class="search-container mb-4">
+            <form id="searchForm">
+                <div class="row mb-3">
+                    <div class="col-md-8">
+                        <label for="searchQuery" class="form-label">Search Query</label>
+                        <input type="text" id="searchQuery" class="form-control form-control-lg" 
+                               placeholder="Enter your search terms...">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="maxResults" class="form-label">Max Results</label>
+                        <select id="maxResults" class="form-select form-select-lg">
+                            <option value="10">10 results</option>
+                            <option value="20" selected>20 results</option>
+                            <option value="50">50 results</option>
+                            <option value="100">100 results</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="semanticSearch" checked>
+                            <label class="form-check-label" for="semanticSearch">
+                                <strong>Semantic Search</strong>
+                                <small class="text-muted d-block">Uses ontology for query expansion</small>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="showVisualization">
+                            <label class="form-check-label" for="showVisualization">
+                                <strong>Show Ontology Visualization</strong>
+                                <small class="text-muted d-block">Display concept relationships</small>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row mb-3">
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary btn-lg me-2">
+                            <i class="fas fa-search me-2"></i>Search
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-lg" onclick="clearSearch()">
+                            <i class="fas fa-times me-2"></i>Clear
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Search Results -->
+        <div id="searchResults"></div>
+
+        <!-- Loading Indicator -->
+        <div id="loadingIndicator" class="text-center" style="display: none;">
+            <div class="spinner-border text-primary mb-3" role="status"></div>
+            <p>Searching verses and analyzing ontology...</p>
+        </div>
+    </div>
+
+    <!-- Ontology Visualization Modal -->
+    <div class="modal fade" id="ontologyModal" tabindex="-1">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Ontology Visualization</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="ontologyVisualization" style="height: 500px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <script>
+        let ontologyNetwork = null;
+
+        document.getElementById('searchForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            performSearch();
+        });
+
+        function performSearch() {
+            const query = document.getElementById('searchQuery').value.trim();
+            if (!query) {
+                alert('Please enter a search query');
+                return;
+            }
+
+            const isSemanticSearch = document.getElementById('semanticSearch').checked;
+            const maxResults = document.getElementById('maxResults').value;
+            const showVisualization = document.getElementById('showVisualization').checked;
+
+            showLoading(true);
+
+            const endpoint = isSemanticSearch ? '/api/search/semantic' : '/api/search/simple';
+            const url = `${endpoint}?query=${encodeURIComponent(query)}&maxResults=${maxResults}`;
+
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    showLoading(false);
+                    displayResults(data, showVisualization);
+                })
+                .catch(error => {
+                    showLoading(false);
+                    console.error('Search error:', error);
+                    showError('Search failed. Please try again.');
+                });
+        }
+
+        function displayResults(searchResponse, showVisualization) {
+            const resultsContainer = document.getElementById('searchResults');
+
+            if (!searchResponse.results || searchResponse.results.length === 0) {
+                resultsContainer.innerHTML = `
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        No verses found for your search query.
+                    </div>
+                `;
+                return;
+            }
+
+            let html = `
+                <div class="mb-4">
+                    <h4 class="text-primary">
+                        <i class="fas fa-search-plus me-2"></i>
+                        Search Results
+                    </h4>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p class="text-muted mb-1">
+                                <strong>Query:</strong> "${searchResponse.originalQuery}"
+                            </p>
+                            <p class="text-muted mb-0">
+                                <strong>Results:</strong> ${searchResponse.totalResults} found in ${searchResponse.searchTimeMs}ms
+                            </p>
+                        </div>
+                        <div class="col-md-6 text-end">
+                            <button class="btn btn-outline-primary btn-sm" onclick="showAllOntologyVisualization('${searchResponse.originalQuery}')">
+                                <i class="fas fa-chart-network me-1"></i>View Query Ontology
+                            </button>
+                        </div>
+                    </div>
+            `;
+
+            if (searchResponse.expandedTerms && searchResponse.expandedTerms.size > 1) {
+                html += `
+                    <div class="alert alert-light mt-2">
+                        <small><strong>Expanded terms:</strong> ${Array.from(searchResponse.expandedTerms).join(', ')}</small>
+                    </div>
+                `;
+            }
+
+            html += `</div>`;
+
+            searchResponse.results.forEach((result, index) => {
+                const verse = result.verse;
+                const matchTypeClass = getMatchTypeClass(result.matchType);
+                
+                html += `
+                    <div class="verse-card card">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div>
+                                    <h6 class="card-title mb-1">
+                                        ${verse.chapterNameEnglish || 'Chapter ' + verse.chapterIndex} 
+                                        ${verse.chapterIndex}:${verse.verseIndex}
+                                    </h6>
+                                    <small class="text-muted">${verse.chapterNameArabic || ''}</small>
+                                </div>
+                                <div class="text-end">
+                                    <span class="match-badge ${matchTypeClass}">${result.matchType}</span>
+                                    <br>
+                                    <small class="text-muted">Score: ${(result.relevanceScore * 100).toFixed(0)}%</small>
+                                </div>
+                            </div>
+                            
+                            <div class="arabic-text mb-3 p-3 bg-light rounded">
+                                ${verse.arabicText}
+                            </div>
+                            
+                            <div class="english-text mb-3">
+                                ${verse.englishTranslation}
+                            </div>
+                            
+                            <!-- Ontology Information -->
+                            <div class="row mb-3">
+                                ${verse.topics && verse.topics.length > 0 ? `
+                                    <div class="col-md-4">
+                                        <small class="text-muted d-block"><strong>Topics:</strong></small>
+                                        ${Array.from(verse.topics).map(topic => 
+                                            `<span class="badge bg-primary me-1">${topic}</span>`
+                                        ).join('')}
+                                    </div>
+                                ` : ''}
+                                
+                                ${verse.locations && verse.locations.length > 0 ? `
+                                    <div class="col-md-4">
+                                        <small class="text-muted d-block"><strong>Locations:</strong></small>
+                                        ${Array.from(verse.locations).map(location => 
+                                            `<span class="badge bg-success me-1">${location}</span>`
+                                        ).join('')}
+                                    </div>
+                                ` : ''}
+                                
+                                ${verse.persons && verse.persons.length > 0 ? `
+                                    <div class="col-md-4">
+                                        <small class="text-muted d-block"><strong>Persons:</strong></small>
+                                        ${Array.from(verse.persons).map(person => 
+                                            `<span class="badge bg-warning me-1">${person}</span>`
+                                        ).join('')}
+                                    </div>
+                                ` : ''}
+                            </div>
+                            
+                            <!-- Action Buttons -->
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <button class="btn btn-sm btn-outline-primary me-2" 
+                                            onclick="showVerseOntology(${verse.chapterIndex}, ${verse.verseIndex})">
+                                        <i class="fas fa-chart-network me-1"></i>View Ontology
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-secondary" 
+                                            onclick="searchRelated('${verse.chapterIndex}:${verse.verseIndex}')">
+                                        <i class="fas fa-search me-1"></i>Find Related
+                                    </button>
+                                </div>
+                                <div>
+                                    ${result.matchedTerms && result.matchedTerms.size > 0 ? `
+                                        <small class="text-muted">
+                                            <strong>Matched:</strong> ${Array.from(result.matchedTerms).join(', ')}
+                                        </small>
+                                    ` : ''}
+                                </div>
+                            </div>
+                            
+                            <!-- Inline Ontology Visualization -->
+                            ${showVisualization ? `
+                                <div class="ontology-visualization mt-3" id="viz-${verse.chapterIndex}-${verse.verseIndex}">
+                                    <div class="text-center p-4">
+                                        <button class="btn btn-outline-primary" 
+                                                onclick="loadInlineVisualization(${verse.chapterIndex}, ${verse.verseIndex})">
+                                            <i class="fas fa-chart-network me-2"></i>Load Ontology Visualization
+                                        </button>
+                                    </div>
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+
+            resultsContainer.innerHTML = html;
+        }
+
+        function getMatchTypeClass(matchType) {
+            const classes = {
+                'EXACT': 'bg-success text-white',
+                'SEMANTIC': 'bg-info text-white',
+                'TOPIC': 'bg-warning text-dark',
+                'LOCATION': 'bg-secondary text-white',
+                'PERSON': 'bg-primary text-white',
+                'LUCENE': 'bg-dark text-white'
+            };
+            return classes[matchType] || 'bg-light text-dark';
+        }
+
+        function showVerseOntology(chapterIndex, verseIndex) {
+            const modal = new bootstrap.Modal(document.getElementById('ontologyModal'));
+            modal.show();
+            
+            // Load ontology visualization in modal
+            loadOntologyVisualization(`${chapterIndex}:${verseIndex}`, 'ontologyVisualization');
+        }
+
+        function showAllOntologyVisualization(query) {
+            const modal = new bootstrap.Modal(document.getElementById('ontologyModal'));
+            modal.show();
+            
+            // Load ontology visualization for the entire query
+            loadOntologyVisualization(query, 'ontologyVisualization');
+        }
+
+        function loadInlineVisualization(chapterIndex, verseIndex) {
+            const containerId = `viz-${chapterIndex}-${verseIndex}`;
+            const container = document.getElementById(containerId);
+            container.style.display = 'block';
+            
+            loadOntologyVisualization(`${chapterIndex}:${verseIndex}`, containerId);
+        }
+
+        function loadOntologyVisualization(concept, containerId) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '<div class="text-center p-4"><div class="spinner-border"></div><p>Loading visualization...</p></div>';
+            
+            fetch(`/ontology/api/graph?centerConcept=${encodeURIComponent(concept)}&depth=2`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        createVisualization(data.nodes, data.edges, containerId);
+                    } else {
+                        container.innerHTML = '<div class="alert alert-warning">Unable to load visualization</div>';
+                    }
+                })
+                .catch(error => {
+                    container.innerHTML = '<div class="alert alert-danger">Error loading visualization</div>';
+                });
+        }
+
+        function createVisualization(nodeData, edgeData, containerId) {
+            const container = document.getElementById(containerId);
+            
+            const nodes = new vis.DataSet(nodeData.map(node => ({
+                id: node.id,
+                label: node.label,
+                color: node.color,
+                title: `${node.type}: ${node.label}`
+            })));
+
+            const edges = new vis.DataSet(edgeData.map(edge => ({
+                from: edge.from,
+                to: edge.to,
+                label: edge.relation
+            })));
+
+            const data = { nodes: nodes, edges: edges };
+            const options = {
+                nodes: { shape: 'dot', size: 15 },
+                edges: { arrows: 'to' },
+                physics: { enabled: true }
+            };
+
+            new vis.Network(container, data, options);
+        }
+
+        function searchRelated(verseRef) {
+            document.getElementById('searchQuery').value = `related to ${verseRef}`;
+            performSearch();
+        }
+
+        function clearSearch() {
+            document.getElementById('searchQuery').value = '';
+            document.getElementById('searchResults').innerHTML = '';
+        }
+
+        function showLoading(show) {
+            document.getElementById('loadingIndicator').style.display = show ? 'block' : 'none';
+        }
+
+        function showError(message) {
+            document.getElementById('searchResults').innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    ${message}
+                </div>
+            `;
+        }
+
+        // Auto-focus search input
+        document.getElementById('searchQuery').focus();
+    </script>
+</body>
+</html>

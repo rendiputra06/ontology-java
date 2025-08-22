@@ -17,16 +17,35 @@ public class DataInitializationService implements CommandLineRunner {
     private QuranVerseRepository verseRepository;
     
     @Autowired
+    private OntologyDataLoader ontologyDataLoader;
+    
+    @Autowired
+    private QuranJsonService quranJsonService;
+    
+    @Autowired
     private OntologyService ontologyService;
     
     @Override
     public void run(String... args) throws Exception {
         if (verseRepository.count() == 0) {
-            System.out.println("Initializing Quran verse data from ontology...");
+            System.out.println("Initializing Quran verse data...");
+            
+            // First try to load sample data from ontology
             loadVersesFromOntology();
+            
+            // Load complete Quran data from JSON source
+            System.out.println("Loading complete Quran data from JSON source...");
+            try {
+                quranJsonService.loadQuranFromJson();
+            } catch (Exception e) {
+                System.err.println("Error loading from JSON source: " + e.getMessage());
+                System.out.println("Falling back to sample data...");
+                loadExtendedSampleData();
+            }
+            
             System.out.println("Data initialization completed. Total verses: " + verseRepository.count());
         } else {
-            System.out.println("Quran verse data already exists. Skipping initialization.");
+            System.out.println("Quran verse data already exists (" + verseRepository.count() + " verses). Skipping initialization.");
         }
     }
     

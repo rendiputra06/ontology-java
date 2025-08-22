@@ -19,6 +19,9 @@ public class QuranSearchService {
     @Autowired
     private OntologyService ontologyService;
     
+    @Autowired
+    private TanzilQuranService tanzilService;
+    
     /**
      * Perform semantic search with ontology-based query expansion
      */
@@ -141,6 +144,105 @@ public class QuranSearchService {
      */
     public QuranVerse getVerse(int chapterIndex, int verseIndex) {
         return verseRepository.findByChapterAndVerse(chapterIndex, verseIndex);
+    }
+    
+    /**
+     * Enhanced semantic search with Tanzil integration
+     */
+    public SearchResponse enhancedSemanticSearch(String query, int maxResults, boolean includeTanzilData) {
+        long startTime = System.currentTimeMillis();
+        
+        // Expand query using ontology
+        Set<String> expandedTerms = ontologyService.expandQuery(query);
+        
+        // If Tanzil data is requested and not available, load it
+        if (includeTanzilData && verseRepository.count() < 1000) {
+            // Load sample chapters from Tanzil asynchronously
+            tanzilService.loadChapterAsync(1); // Al-Fatihah
+            tanzilService.loadChapterAsync(2); // Al-Baqarah (first 50 verses)
+        }
+        
+        // Perform enhanced search with larger dataset
+        return performEnhancedSearch(query, expandedTerms, maxResults, startTime);
+    }
+    
+    /**
+     * Perform enhanced search with ontology integration
+     */
+    private SearchResponse performEnhancedSearch(String query, Set<String> expandedTerms, 
+                                               int maxResults, long startTime) {
+        Map<Long, SearchResult> allResults = new HashMap<>();
+        
+        // 1. Direct text search (highest priority)
+        List<QuranVerse> directMatches = verseRepository.findByTextContaining(query);
+        for (QuranVerse verse : directMatches) {
+            SearchResult result = new SearchResult(verse, 1.0, 
+                Set.of(query.toLowerCase()), expandedTerms, "EXACT");
+            allResults.put(verse.getId(), result);
+        }
+        
+        // 2. Enhanced ontology-based search
+        for (String expandedTerm : expandedTerms) {
+            if (!expandedTerm.equals(query.toLowerCase())) {
+                List<QuranVerse> expandedMatches = verseRepository.findByAnyFieldContaining(expandedTerm);
+                for (QuranVerse verse : expandedMatches) {
+                    if (!allResults.containsKey(verse.getId())) {
+                        // Enrich verse with ontology data if not present
+                        if (verse.getTopics() == null || verse.getTopics().isEmpty()) {
+                            enrichVerseWithOntologyData(verse);
+                        }
+                        
+                        SearchResult result = new SearchResult(verse, 0.8, 
+                            Set.of(expandedTerm), expandedTerms, "SEMANTIC");
+                        allResults.put(verse.getId(), result);
+                    }
+                }
+            }
+        }
+        
+        // 3. Topic-based search with ontology
+        Set<String> relatedTopics = ontologyService.findRelatedTopics(query);
+        for (String topic : relatedTopics) {
+            List<QuranVerse> topicMatches = verseRepository.findByTopicContaining(topic);
+            for (QuranVerse verse : topicMatches) {
+                if (!allResults.containsKey(verse.getId())) {
+                    SearchResult result = new SearchResult(verse, 0.7, 
+                        Set.of(topic), expandedTerms, "TOPIC");
+                    allResults.put(verse.getId(), result);
+                }
+            }
+        }
+        
+        // Sort and return results
+        List<SearchResult> sortedResults = allResults.values().stream()
+            .sorted((a, b) -> Double.compare(b.getRelevanceScore(), a.getRelevanceScore()))
+            .limit(maxResults)
+            .collect(Collectors.toList());
+        
+        long endTime = System.currentTimeMillis();
+        return new SearchResponse(sortedResults, query, expandedTerms, 
+                                allResults.size(), endTime - startTime);
+    }
+    
+    /**
+     * Enrich verse with ontology data
+     */
+    private void enrichVerseWithOntologyData(QuranVerse verse) {
+        try {
+            Map<String, Set<String>> semanticContext = 
+                ontologyService.getVerseSemanticContext(verse.getOntologyUri());
+            
+            if (semanticContext != null) {
+                verse.setTopics(semanticContext.getOrDefault("topics", new HashSet<>()));
+                verse.setLocations(semanticContext.getOrDefault("locations", new HashSet<>()));
+                verse.setPersons(semanticContext.getOrDefault("persons", new HashSet<>()));
+                
+                // Save enriched data
+                verseRepository.save(verse);
+            }
+        } catch (Exception e) {
+            System.err.println("Error enriching verse with ontology data: " + e.getMessage());
+        }
     }
     
     /**

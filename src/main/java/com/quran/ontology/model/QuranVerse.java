@@ -46,6 +46,12 @@ public class QuranVerse {
     @Column(name = "ontology_uri")
     private String ontologyUri;
 
+    @Column(name = "transliteration")
+    private String transliteration;
+
+    @Column(name = "revelation_type")
+    private String revelationType;
+
     // Constructors
     public QuranVerse() {}
 
@@ -91,6 +97,12 @@ public class QuranVerse {
 
     public String getOntologyUri() { return ontologyUri; }
     public void setOntologyUri(String ontologyUri) { this.ontologyUri = ontologyUri; }
+
+    public String getTransliteration() { return transliteration; }
+    public void setTransliteration(String transliteration) { this.transliteration = transliteration; }
+
+    public String getRevelationType() { return revelationType; }
+    public void setRevelationType(String revelationType) { this.revelationType = revelationType; }
 
     public String getVerseReference() {
         return chapterIndex + ":" + verseIndex;

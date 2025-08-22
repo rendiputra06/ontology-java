@@ -210,3 +210,12 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 - Apache Jena for RDF/OWL processing
 - Spring Boot framework
 - Bootstrap for UI components
+
+
+# Development mode (H2 database)
+docker-compose -f docker-compose.dev.yml up --build
+
+# Production mode (PostgreSQL + Redis)
+docker-compose up --build -d
+
+# Akses aplikasi di http://localhost:8080

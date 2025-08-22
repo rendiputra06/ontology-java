@@ -11,6 +11,11 @@ public class WebController {
         return "index";
     }
     
+    @GetMapping("/browse")
+    public String browse() {
+        return "browse";
+    }
+    
     @GetMapping("/search")
     public String search() {
         return "search";

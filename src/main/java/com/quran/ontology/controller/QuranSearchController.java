@@ -31,6 +31,19 @@ public class QuranSearchController {
     }
     
     /**
+     * Enhanced semantic search with Tanzil integration
+     */
+    @GetMapping("/enhanced")
+    public ResponseEntity<SearchResponse> enhancedSemanticSearch(
+            @RequestParam String query,
+            @RequestParam(defaultValue = "20") int maxResults,
+            @RequestParam(defaultValue = "true") boolean includeTanzilData) {
+        
+        SearchResponse response = searchService.enhancedSemanticSearch(query, maxResults, includeTanzilData);
+        return ResponseEntity.ok(response);
+    }
+    
+    /**
      * Simple text-based search
      */
     @GetMapping("/simple")
